@@ -1,0 +1,11 @@
+{
+  "name": "alpha-pg-migration-lint",
+  "private": true,
+  "type": "module",
+  "description": "Lint PostgreSQL migrations for lock-heavy and destructive operations.",
+  "scripts": {
+    "lint": "node --experimental-strip-types src/cli.ts",
+    "test": "node --experimental-strip-types --test test/lint.test.ts"
+  },
+  "engines": { "node": ">=22.6" }
+}
