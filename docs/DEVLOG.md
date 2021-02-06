@@ -3,3 +3,6 @@
 ## v0.2.0 — 2020-01-10
 - outline Define severity, statement, finding, rule, and CLI IO contracts implementation notes in DEVLOG
 
+## v0.6.0 — 2021-02-06
+- review Add non-concurrent index, destructive statement, and DROP COLUMN rules implementation notes in DEVLOG
+
