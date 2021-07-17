@@ -3,7 +3,10 @@ import { lineAt, splitStatements } from "./sql.ts";
 
 export const RULES: RuleInfo[] = [
   { id: "add-not-null-column", severity: "high", summary: "ADD COLUMN NOT NULL without a constant DEFAULT fails or blocks on populated tables." },
-  { id: "volatile-default-rewrite", severity: "medium", summary: "A volatile DEFAULT on ADD COLUMN forces a full table rewrite." }
+  { id: "volatile-default-rewrite", severity: "medium", summary: "A volatile DEFAULT on ADD COLUMN forces a full table rewrite." },
+  { id: "nonconcurrent-index", severity: "high", summary: "CREATE/DROP/REINDEX without CONCURRENTLY takes locks that block writes." },
+  { id: "destructive-statement", severity: "high", summary: "DROP TABLE, TRUNCATE, and DELETE without WHERE destroy data." },
+  { id: "drop-column", severity: "medium", summary: "DROP COLUMN can break running application versions." }
 ];
 
 interface Clause {
@@ -73,6 +76,26 @@ export function lintSql(file: string, sql: string): Finding[] {
           }
         }
       }
+    }
+    if (/^\s*(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX|REINDEX)\b/i.test(masked)) {
+      const op = /^\s*((?:CREATE\s+(?:UNIQUE\s+)?INDEX)|(?:DROP\s+INDEX)|REINDEX)\b/i.exec(masked);
+      const idx = op ? op.index : 0;
+      const concurrent = /\bCONCURRENTLY\b/i.test(masked);
+      if (!concurrent) {
+        addFinding(findings, file, stmt, "nonconcurrent-index", "high", idx, "Index operation without CONCURRENTLY blocks writes; use CONCURRENTLY outside a transaction.");
+      }
+    }
+    if (/^\s*(?:DROP\s+TABLE|TRUNCATE\b)/i.test(masked)) {
+      const idx = masked.search(/\S/);
+      addFinding(findings, file, stmt, "destructive-statement", "high", idx, "DROP TABLE/TRUNCATE destroys data and takes strong locks; archive data and roll out in stages.");
+    } else if (/^\s*DELETE\s+FROM\b/i.test(masked) && !/\bWHERE\b/i.test(masked)) {
+      const idx = masked.search(/\S/);
+      addFinding(findings, file, stmt, "destructive-statement", "high", idx, "DELETE without WHERE removes every row; add a WHERE clause or use a batched backfill.");
+    }
+    const dropColumn = /\bDROP\s+COLUMN\b/gi;
+    let dropMatch: RegExpExecArray | null;
+    while ((dropMatch = dropColumn.exec(masked)) !== null) {
+      addFinding(findings, file, stmt, "drop-column", "medium", dropMatch.index, "DROP COLUMN breaks older application versions; stop writing/reading it first and drop in a later release.");
     }
   }
   findings.sort((a, b) => a.line - b.line || a.rule.localeCompare(b.rule));
