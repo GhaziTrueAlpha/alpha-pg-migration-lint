@@ -6,3 +6,6 @@
 ## v0.6.0 — 2021-02-06
 - review Add non-concurrent index, destructive statement, and DROP COLUMN rules implementation notes in DEVLOG
 
+## v0.8.0 — 2021-07-23
+- refine Flag object renames and SET NOT NULL table scans implementation notes in DEVLOG
+
