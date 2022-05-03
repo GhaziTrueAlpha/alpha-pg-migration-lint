@@ -6,7 +6,9 @@ export const RULES: RuleInfo[] = [
   { id: "volatile-default-rewrite", severity: "medium", summary: "A volatile DEFAULT on ADD COLUMN forces a full table rewrite." },
   { id: "nonconcurrent-index", severity: "high", summary: "CREATE/DROP/REINDEX without CONCURRENTLY takes locks that block writes." },
   { id: "destructive-statement", severity: "high", summary: "DROP TABLE, TRUNCATE, and DELETE without WHERE destroy data." },
-  { id: "drop-column", severity: "medium", summary: "DROP COLUMN can break running application versions." }
+  { id: "drop-column", severity: "medium", summary: "DROP COLUMN can break running application versions." },
+  { id: "rename-object", severity: "medium", summary: "Renaming objects breaks older application code during rollout." },
+  { id: "set-not-null-scan", severity: "medium", summary: "SET NOT NULL scans the table under an ACCESS EXCLUSIVE lock." }
 ];
 
 interface Clause {
@@ -75,6 +77,10 @@ export function lintSql(file: string, sql: string): Finding[] {
             }
           }
         }
+        const setNotNull = /\bALTER\s+(?:COLUMN\s+)?(?:[\w$"]+\.)?[\w$"]+\s+SET\s+NOT\s+NULL\b/i.exec(clauseText);
+        if (setNotNull) {
+          addFinding(findings, file, stmt, "set-not-null-scan", "medium", clauseStart + setNotNull.index, "SET NOT NULL scans the table under an ACCESS EXCLUSIVE lock; validate a CHECK (col IS NOT NULL) constraint first.");
+        }
       }
     }
     if (/^\s*(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX|REINDEX)\b/i.test(masked)) {
@@ -96,6 +102,10 @@ export function lintSql(file: string, sql: string): Finding[] {
     let dropMatch: RegExpExecArray | null;
     while ((dropMatch = dropColumn.exec(masked)) !== null) {
       addFinding(findings, file, stmt, "drop-column", "medium", dropMatch.index, "DROP COLUMN breaks older application versions; stop writing/reading it first and drop in a later release.");
+    }
+    const rename = /\bRENAME\s+(?:COLUMN\s+|CONSTRAINT\s+|TO\s+)/i.exec(masked);
+    if (rename) {
+      addFinding(findings, file, stmt, "rename-object", "medium", rename.index, "Renaming objects breaks running code; use an expand/contract migration with a compatibility view.");
     }
   }
   findings.sort((a, b) => a.line - b.line || a.rule.localeCompare(b.rule));
