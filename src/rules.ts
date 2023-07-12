@@ -5,6 +5,7 @@ export const RULES: RuleInfo[] = [
   { id: "add-not-null-column", severity: "high", summary: "ADD COLUMN NOT NULL without a constant DEFAULT fails or blocks on populated tables." },
   { id: "volatile-default-rewrite", severity: "medium", summary: "A volatile DEFAULT on ADD COLUMN forces a full table rewrite." },
   { id: "nonconcurrent-index", severity: "high", summary: "CREATE/DROP/REINDEX without CONCURRENTLY takes locks that block writes." },
+  { id: "concurrent-index-in-transaction", severity: "high", summary: "CONCURRENTLY index operations cannot run inside a transaction block." },
   { id: "destructive-statement", severity: "high", summary: "DROP TABLE, TRUNCATE, and DELETE without WHERE destroy data." },
   { id: "drop-column", severity: "medium", summary: "DROP COLUMN can break running application versions." },
   { id: "rename-object", severity: "medium", summary: "Renaming objects breaks older application code during rollout." },
@@ -57,8 +58,20 @@ function addFinding(findings: Finding[], file: string, stmt: Statement, rule: st
 export function lintSql(file: string, sql: string): Finding[] {
   const statements = splitStatements(sql);
   const findings: Finding[] = [];
+  let inTransaction = false;
   for (const stmt of statements) {
     const masked = stmt.masked;
+    const trimmed = masked.trim();
+    const txStart = /^BEGIN\b/i.exec(trimmed);
+    const txEnd = /^(?:COMMIT|ROLLBACK)\b/i.exec(trimmed);
+    if (txStart) {
+      inTransaction = true;
+      continue;
+    }
+    if (txEnd) {
+      inTransaction = false;
+      continue;
+    }
     if (/^\s*ALTER\s+TABLE\b/i.test(masked)) {
       for (const clause of splitClauses(masked)) {
         const leading = clause.text.length - clause.text.trimStart().length;
@@ -87,7 +100,9 @@ export function lintSql(file: string, sql: string): Finding[] {
       const op = /^\s*((?:CREATE\s+(?:UNIQUE\s+)?INDEX)|(?:DROP\s+INDEX)|REINDEX)\b/i.exec(masked);
       const idx = op ? op.index : 0;
       const concurrent = /\bCONCURRENTLY\b/i.test(masked);
-      if (!concurrent) {
+      if (concurrent && inTransaction) {
+        addFinding(findings, file, stmt, "concurrent-index-in-transaction", "high", idx, "CONCURRENTLY index operations cannot run inside BEGIN/COMMIT; run them outside the transaction.");
+      } else if (!concurrent) {
         addFinding(findings, file, stmt, "nonconcurrent-index", "high", idx, "Index operation without CONCURRENTLY blocks writes; use CONCURRENTLY outside a transaction.");
       }
     }
