@@ -9,3 +9,6 @@
 ## v0.8.0 — 2021-07-23
 - refine Flag object renames and SET NOT NULL table scans implementation notes in DEVLOG
 
+## v0.11.0 — 2023-07-15
+- review Wire CLI options, SQL file loading, reports, and severity exit policy implementation notes in DEVLOG
+
