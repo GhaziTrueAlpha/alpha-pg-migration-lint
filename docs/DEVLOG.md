@@ -12,3 +12,6 @@
 ## v0.11.0 — 2023-07-15
 - review Wire CLI options, SQL file loading, reports, and severity exit policy implementation notes in DEVLOG
 
+## v0.12.0 — 2023-08-01
+- summarize Wire CLI options, SQL file loading, reports, and severity exit policy implementation notes in DEVLOG
+
