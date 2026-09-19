@@ -54,15 +54,31 @@ export function splitStatements(sql: string): Statement[] {
       continue;
     }
     if (ch === "/" && next === "*") {
-      const end = sql.indexOf("*/", i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
-      appendMasked(sql.slice(i, stop));
-      i = stop;
+      let depth = 1;
+      let j = i + 2;
+      while (j < sql.length && depth > 0) {
+        if (sql[j] === "/" && sql[j + 1] === "*") {
+          depth += 1;
+          j += 2;
+        } else if (sql[j] === "*" && sql[j + 1] === "/") {
+          depth -= 1;
+          j += 2;
+        } else {
+          j += 1;
+        }
+      }
+      appendMasked(sql.slice(i, j));
+      i = j;
       continue;
     }
     if (ch === "'") {
+      const escapeString = i > 0 && (sql[i - 1] === "E" || sql[i - 1] === "e") && (i < 2 || !/[A-Za-z0-9_$]/.test(sql[i - 2]));
       let j = i + 1;
       while (j < sql.length) {
+        if (escapeString && sql[j] === "\\") {
+          j += 2;
+          continue;
+        }
         if (sql[j] === "'") {
           if (sql[j + 1] === "'") {
             j += 2;
@@ -77,6 +93,17 @@ export function splitStatements(sql: string): Statement[] {
       appendMasked(sql.slice(i, stop));
       i = stop;
       continue;
+    }
+    if (ch === "$") {
+      const match = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(i));
+      if (match) {
+        const delimiter = match[0];
+        const close = sql.indexOf(delimiter, i + delimiter.length);
+        const stop = close === -1 ? sql.length : close + delimiter.length;
+        appendMasked(sql.slice(i, stop));
+        i = stop;
+        continue;
+      }
     }
     if (ch === '"') {
       let j = i + 1;
