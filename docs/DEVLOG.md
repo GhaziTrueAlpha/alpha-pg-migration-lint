@@ -15,3 +15,6 @@
 ## v0.12.0 — 2023-08-01
 - summarize Wire CLI options, SQL file loading, reports, and severity exit policy implementation notes in DEVLOG
 
+## v0.15.0 — 2026-09-28
+- summarize Add regression tests for lexer splitting and PostgreSQL lint rules implementation notes in DEVLOG
+
