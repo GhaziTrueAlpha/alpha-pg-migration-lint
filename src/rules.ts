@@ -62,8 +62,8 @@ export function lintSql(file: string, sql: string): Finding[] {
   for (const stmt of statements) {
     const masked = stmt.masked;
     const trimmed = masked.trim();
-    const txStart = /^BEGIN\b/i.exec(trimmed);
-    const txEnd = /^(?:COMMIT|ROLLBACK)\b/i.exec(trimmed);
+    const txStart = /^(?:BEGIN\b|START\s+TRANSACTION\b)/i.exec(trimmed);
+    const txEnd = /^(?:COMMIT\b|END\b)/i.exec(trimmed) || (/^ROLLBACK\b/i.test(trimmed) && !/^ROLLBACK\s+(?:WORK\s+)?TO\b/i.test(trimmed));
     if (txStart) {
       inTransaction = true;
       continue;

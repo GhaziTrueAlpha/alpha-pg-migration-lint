@@ -58,3 +58,19 @@ test("reports index, destructive, column, rename, and SET NOT NULL hazards", () 
   assert.equal(findings.some((item) => item.rule === "set-not-null-scan" && item.line === 2), true);
   assert.equal(findings.some((item) => item.rule === "rename-object" && item.line === 2), true);
 });
+
+test("tracks transaction state across START TRANSACTION, savepoint rollback, and COMMIT", () => {
+  const sql = [
+    "START TRANSACTION;",
+    "CREATE INDEX CONCURRENTLY idx_a ON a (id);",
+    "ROLLBACK TO SAVEPOINT s1;",
+    "CREATE INDEX CONCURRENTLY idx_b ON b (id);",
+    "COMMIT;",
+    "DROP INDEX CONCURRENTLY idx_c;"
+  ].join("\n");
+  const findings = lintSql("tx.sql", sql);
+  const tx = findings.filter((item) => item.rule === "concurrent-index-in-transaction");
+  assert.equal(tx.length, 2);
+  assert.deepEqual(tx.map((item) => item.line), [2, 4]);
+  assert.equal(findings.some((item) => item.rule === "nonconcurrent-index"), false);
+});
