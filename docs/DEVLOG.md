@@ -18,3 +18,6 @@
 ## v0.15.0 — 2026-09-28
 - summarize Add regression tests for lexer splitting and PostgreSQL lint rules implementation notes in DEVLOG
 
+## v0.18.0 — 2026-11-30
+- refine Finalize recursive SQL directory discovery, equals-style flags, sample, and CLI tests...
+
