@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
 import { lintSql, RULES } from "./rules.ts";
 import { SEVERITY_RANK } from "./types.ts";
 import type { CliIo, Finding, Severity } from "./types.ts";
@@ -40,14 +41,37 @@ function parseArgs(argv: string[]): CliOptions {
       if (arg === "--min-severity") options.minSeverity = parseSeverity(value, arg);
       else if (value === "none") options.failOn = "none";
       else options.failOn = parseSeverity(value, arg);
+    } else if (arg.startsWith("--min-severity=")) {
+      options.minSeverity = parseSeverity(arg.slice("--min-severity=".length), "--min-severity");
+    } else if (arg.startsWith("--fail-on=")) {
+      const value = arg.slice("--fail-on=".length);
+      options.failOn = value === "none" ? "none" : parseSeverity(value, "--fail-on");
     } else if (arg.startsWith("-")) {
       throw new Error("unknown option: " + arg);
     } else {
       options.files.push(arg);
     }
   }
-  if (!options.help && !options.listRules && options.files.length === 0) throw new Error("provide at least one SQL file");
+  if (!options.help && !options.listRules && options.files.length === 0) throw new Error("provide at least one SQL file or directory");
   return options;
+}
+
+function collectSqlFiles(inputs: string[]): string[] {
+  const files: string[] = [];
+  const visit = (target: string): void => {
+    const info = statSync(target);
+    if (info.isDirectory()) {
+      const entries = readdirSync(target, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      for (const entry of entries) {
+        if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+        visit(path.join(target, entry.name));
+      }
+    } else if (info.isFile() && target.toLowerCase().endsWith(".sql")) {
+      files.push(target);
+    }
+  };
+  for (const input of inputs) visit(input);
+  return files;
 }
 
 function renderText(findings: Finding[], fileCount: number, failOn: Severity | "none"): string {
@@ -76,9 +100,11 @@ export function runCli(argv: string[], io: CliIo = { stdout: process.stdout, std
     return 0;
   }
   try {
-    const fileCount = options.files.length;
+    const files = collectSqlFiles(options.files);
+    const fileCount = files.length;
+    if (files.length === 0) throw new Error("no .sql files found in the given paths");
     const all: Finding[] = [];
-    for (const file of options.files) all.push(...lintSql(file, readFileSync(file, "utf8")));
+    for (const file of files) all.push(...lintSql(file, readFileSync(file, "utf8")));
     const shown = all.filter((finding) => SEVERITY_RANK[finding.severity] >= SEVERITY_RANK[options.minSeverity]);
     if (options.json) {
       const summary = {

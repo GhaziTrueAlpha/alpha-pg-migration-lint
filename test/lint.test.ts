@@ -1,3 +1,21 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { runCli } from "../src/cli.ts";
+import type { CliIo } from "../src/types.ts";
+
+function capture(): { io: CliIo; out: () => string; err: () => string } {
+  let stdout = "";
+  let stderr = "";
+  return {
+    io: {
+      stdout: { write: (chunk: string) => { stdout += chunk; } },
+      stderr: { write: (chunk: string) => { stderr += chunk; } }
+    },
+    out: () => stdout,
+    err: () => stderr
+  };
+}
 import test from "node:test";
 import assert from "node:assert/strict";
 import { splitStatements } from "../src/sql.ts";
@@ -73,4 +91,32 @@ test("tracks transaction state across START TRANSACTION, savepoint rollback, and
   assert.equal(tx.length, 2);
   assert.deepEqual(tx.map((item) => item.line), [2, 4]);
   assert.equal(findings.some((item) => item.rule === "nonconcurrent-index"), false);
+});
+
+test("CLI runs rule listing, JSON output, fail thresholds, and directory discovery", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pg-lint-"));
+  try {
+    writeFileSync(path.join(dir, "001_safe.sql"), "CREATE TABLE t (id int);\n", "utf8");
+    writeFileSync(path.join(dir, "002_unsafe.sql"), "CREATE INDEX idx_t ON t (id);\nALTER TABLE t ADD COLUMN c text NOT NULL;\n", "utf8");
+    let run = capture();
+    assert.equal(runCli(["--list-rules"], run.io), 0);
+    assert.match(run.out(), /add-not-null-column/);
+    run = capture();
+    assert.equal(runCli(["--json", "--fail-on", "high", dir], run.io), 1);
+    const report = JSON.parse(run.out());
+    assert.equal(report.summary.files, 2);
+    assert.equal(report.summary.high, 2);
+    assert.equal(report.findings.length, 2);
+    run = capture();
+    assert.equal(runCli([dir, "--min-severity=high", "--fail-on=none"], run.io), 0);
+    assert.match(run.out(), /2 finding\(s\) across 2 SQL file\(s\)/);
+    run = capture();
+    assert.equal(runCli([path.join(dir, "001_safe.sql")], run.io), 0);
+    assert.match(run.out(), /0 finding\(s\)/);
+    run = capture();
+    assert.equal(runCli([dir, "--fail-on", "severe"], run.io), 2);
+    assert.match(run.err(), /must be low, medium, or high/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
